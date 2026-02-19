@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lottie 工具</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f13; color: #e0e0e0; min-height: 100vh; }
+
+    .header { padding: 16px 24px; background: #1a1a24; border-bottom: 1px solid #2a2a3a; display: flex; align-items: center; gap: 16px; }
+    .header h1 { font-size: 18px; font-weight: 600; color: #a78bfa; }
+    .upload-btn { padding: 8px 16px; background: #7c3aed; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    .upload-btn:hover { background: #6d28d9; }
+
+    /* 缩放控制 */
+    .zoom-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+    .zoom-controls button { width: 28px; height: 28px; border-radius: 4px; border: 1px solid #333; background: #2a2a3a; color: #ccc; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+    .zoom-controls button:hover { background: #7c3aed; border-color: #7c3aed; }
+    .zoom-label { font-size: 12px; color: #888; min-width: 40px; text-align: center; }
+
+
+    .main { display: flex; gap: 16px; padding: 20px; max-width: 1400px; margin: 0 auto; }
+
+    /* 预览区 - 固定宽度 */
+    .preview-panel { width: 360px; flex-shrink: 0; background: #1a1a24; border-radius: 12px; padding: 16px; }
+    .preview-container { width: 100%; aspect-ratio: 1; background: #12121a; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; }
+    .preview-container #lottie-player { width: 100%; height: 100%; }
+    .empty-hint { color: #555; font-size: 14px; }
+
+    /* 控制条 */
+    .controls { margin-top: 16px; }
+    .playback-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .playback-row button { width: 32px; height: 32px; border-radius: 50%; border: none; background: #2a2a3a; color: #e0e0e0; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+    .playback-row button:hover { background: #7c3aed; }
+    .frame-display { font-size: 12px; color: #888; min-width: 80px; text-align: right; }
+    .progress-bar { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: #2a2a3a; outline: none; cursor: pointer; }
+    .progress-bar::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #7c3aed; cursor: pointer; }
+
+    .speed-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #888; }
+    .speed-row button { padding: 4px 10px; border: 1px solid #333; background: transparent; color: #aaa; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .speed-row button.active { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+
+    /* 右侧面板：文件信息+裁剪+导出 纵排 */
+    .side-panel { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+    /* 信息+颜色横排容器 - 不再需要 */
+    /* 颜色面板独立右列 */
+    .color-column { width: 280px; flex-shrink: 0; }
+    .panel-card { background: #1a1a24; border-radius: 12px; padding: 16px; }
+    .panel-card h3 { font-size: 14px; color: #a78bfa; margin-bottom: 12px; }
+
+    /* 信息 */
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .info-item { font-size: 12px; }
+    .info-item .label { color: #666; }
+    .info-item .value { color: #ccc; font-weight: 500; }
+
+    /* 裁剪 */
+    .trim-section { display: flex; flex-direction: column; gap: 12px; }
+    .range-row { display: flex; align-items: center; gap: 8px; }
+    .range-row label { font-size: 12px; color: #888; min-width: 40px; }
+    .range-row input[type=number] { width: 70px; padding: 6px 8px; background: #12121a; border: 1px solid #333; border-radius: 4px; color: #e0e0e0; font-size: 13px; }
+    .trim-preview-bar { position: relative; height: 32px; background: #12121a; border-radius: 4px; overflow: hidden; margin: 4px 0; }
+    .trim-range { position: absolute; top: 0; height: 100%; background: rgba(124, 58, 237, 0.3); border-left: 2px solid #7c3aed; border-right: 2px solid #7c3aed; }
+    .trim-btn-row { display: flex; gap: 8px; }
+    .trim-btn-row button { flex: 1; padding: 8px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+    .btn-preview { background: #2a2a3a; color: #e0e0e0; }
+    .btn-preview:hover { background: #3a3a4a; }
+    .btn-reset { background: #2a2a3a; color: #e0e0e0; }
+    .btn-reset:hover { background: #3a3a4a; }
+
+    /* 导出 */
+    .export-section { display: flex; flex-direction: column; gap: 10px; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .checkbox-row input { accent-color: #7c3aed; }
+    .size-compare { font-size: 12px; color: #888; padding: 8px; background: #12121a; border-radius: 4px; }
+    .export-btn { padding: 10px; background: #7c3aed; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
+    .export-btn:hover { background: #6d28d9; }
+    .export-btn:disabled { background: #333; color: #666; cursor: not-allowed; }
+
+    /* 颜色编辑 */
+    .color-list { display: flex; flex-direction: column; gap: 6px; }
+    .color-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #12121a; border-radius: 6px; }
+    .color-swatch { width: 24px; height: 24px; border-radius: 4px; border: 2px solid #333; flex-shrink: 0; position: relative; cursor: pointer; }
+    .color-swatch input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    .color-hex { font-size: 11px; color: #888; font-family: monospace; flex: 1; }
+    .color-undo { width: 20px; height: 20px; border: none; background: transparent; color: #555; cursor: pointer; font-size: 12px; padding: 0; display: none; }
+    .color-undo.active { display: inline-block; color: #aaa; }
+    .color-undo.active:hover { color: #7c3aed; }
+    .color-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .color-header h3 { margin-bottom: 0; }
+    .undo-btn { padding: 4px 10px; border: 1px solid #333; background: #2a2a3a; color: #aaa; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .undo-btn:hover:not(:disabled) { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+    .undo-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    input[type=file] { display: none; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>🎬 Lottie 工具</h1>
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">上传 Lottie JSON</button>
+    <input type="file" id="fileInput" accept=".json" />
+    <!-- 页面缩放控制 -->
+    <div class="zoom-controls">
+      <button onclick="changeZoom(-10)" title="缩小">−</button>
+      <span class="zoom-label" id="zoomLabel">100%</span>
+      <button onclick="changeZoom(10)" title="放大">+</button>
+      <button onclick="changeZoom(0)" title="重置" style="font-size:11px;">↺</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- 左：预览 -->
+    <div class="preview-panel">
+      <div class="preview-container">
+        <div id="lottie-player"></div>
+        <span class="empty-hint" id="emptyHint">拖拽或上传 Lottie JSON 文件</span>
+      </div>
+      <div class="controls">
+        <div class="playback-row">
+          <button id="playBtn" onclick="togglePlay()" title="播放/暂停">▶</button>
+          <button onclick="stepFrame(-1)" title="上一帧">◀</button>
+          <button onclick="stepFrame(1)" title="下一帧">▶</button>
+          <input type="range" class="progress-bar" id="progressBar" min="0" max="100" value="0" oninput="seekFrame(this.value)" />
+          <span class="frame-display" id="frameDisplay">0 / 0</span>
+        </div>
+        <div class="speed-row">
+          <span>速度:</span>
+          <button onclick="setSpeed(0.25)">0.25x</button>
+          <button onclick="setSpeed(0.5)">0.5x</button>
+          <button class="active" onclick="setSpeed(1)" id="speed1">1x</button>
+          <button onclick="setSpeed(2)">2x</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：操作面板 -->
+    <div class="side-panel">
+      <!-- 文件信息 -->
+      <div class="panel-card" id="infoPanel" style="display:none">
+        <h3>📋 文件信息</h3>
+        <div class="info-grid">
+          <div class="info-item" style="grid-column: 1 / -1;"><span class="label">文件名</span><br><span class="value" id="infoFileName" style="color:#a78bfa;">-</span></div>
+          <div class="info-item"><span class="label">尺寸</span><br><span class="value" id="infoSize">-</span></div>
+          <div class="info-item"><span class="label">帧率</span><br><span class="value" id="infoFps">-</span></div>
+          <div class="info-item"><span class="label">总帧数</span><br><span class="value" id="infoFrames">-</span></div>
+          <div class="info-item"><span class="label">时长</span><br><span class="value" id="infoDuration">-</span></div>
+          <div class="info-item"><span class="label">图层数</span><br><span class="value" id="infoLayers">-</span></div>
+          <div class="info-item"><span class="label">文件大小</span><br><span class="value" id="infoFileSize">-</span></div>
+        </div>
+      </div>
+
+      <!-- 裁剪 -->
+      <div class="panel-card" id="trimPanel" style="display:none">
+        <h3>✂️ 帧裁剪</h3>
+        <div class="trim-section">
+          <div class="range-row">
+            <label>起始帧</label>
+            <input type="number" id="trimStart" min="0" value="0" onchange="updateTrimBar()" />
+          </div>
+          <div class="range-row">
+            <label>结束帧</label>
+            <input type="number" id="trimEnd" min="0" value="0" onchange="updateTrimBar()" />
+          </div>
+          <div class="trim-preview-bar">
+            <div class="trim-range" id="trimRange"></div>
+          </div>
+          <div class="trim-btn-row">
+            <button class="btn-preview" onclick="previewTrim()">预览裁剪</button>
+            <button class="btn-reset" onclick="resetTrim()">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 导出 -->
+      <div class="panel-card" id="exportPanel" style="display:none">
+        <h3>📦 导出</h3>
+        <div class="export-section">
+          <label class="checkbox-row">
+            <input type="checkbox" id="compressCheck" checked onchange="estimateSize()" />
+            自动压缩（移除隐藏图层、精简精度、去冗余）
+          </label>
+          <div class="size-compare" id="sizeCompare">上传文件后显示大小对比</div>
+          <button class="export-btn" id="exportBtn" disabled onclick="doExport()">导出 JSON</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 最右：颜色编辑独立列 -->
+    <div class="color-column">
+      <div class="panel-card" id="colorPanel" style="display:none">
+        <div class="color-header">
+          <h3>🎨 颜色编辑</h3>
+          <button class="undo-btn" id="colorUndoBtn" disabled onclick="undoColor()">↩ 撤销</button>
+        </div>
+        <div class="color-list" id="colorList"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let anim = null;           // lottie 动画实例
+let lottieData = null;     // 原始 JSON 数据
+let originalSize = 0;      // 原始文件大小
+let isPlaying = false;
+let totalFrames = 0;
+let currentSpeed = 1;
+let isTrimPreview = false; // 是否在裁剪预览模式
+let currentZoom = 100;     // 当前页面缩放百分比
+// 原始颜色快照，上传时保存一次，撤销直接恢复
+let originalColors = [];
+
+/** 页面缩放：通过 CSS transform 缩放整个 body 内容 */
+function changeZoom(delta) {
+  if (delta === 0) { currentZoom = 100; } // 重置
+  else { currentZoom = Math.max(50, Math.min(150, currentZoom + delta)); }
+  document.body.style.transformOrigin = 'top left';
+  document.body.style.transform = `scale(${currentZoom / 100})`;
+  document.body.style.width = `${10000 / currentZoom}%`;
+  document.getElementById('zoomLabel').textContent = `${currentZoom}%`;
+}
+
+/** 显示上传的文件名 */
+function showFileInfo(file) {
+  document.getElementById('infoFileName').textContent = file.name;
+}
+
+// 文件上传
+document.getElementById('fileInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const res = await fetch('/api/upload', { method: 'POST', body: formData });
+  const json = await res.json();
+  if (json.success) {
+    lottieData = json.data;
+    originalSize = json.originalSize;
+    showFileInfo(file);
+    initPlayer(lottieData);
+  } else {
+    alert(json.message);
+  }
+});
+
+// 支持拖拽上传
+const previewContainer = document.querySelector('.preview-container');
+previewContainer.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); });
+previewContainer.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const file = e.dataTransfer.files[0];
+  if (!file || !file.name.endsWith('.json')) return;
+
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch('/api/upload', { method: 'POST', body: formData });
+  const json = await res.json();
+  if (json.success) {
+    lottieData = json.data;
+    originalSize = json.originalSize;
+    showFileInfo(file);
+    initPlayer(lottieData);
+  }
+});
+
+/** 初始化播放器 */
+function initPlayer(data) {
+  if (anim) anim.destroy();
+  document.getElementById('emptyHint').style.display = 'none';
+
+  anim = lottie.loadAnimation({
+    container: document.getElementById('lottie-player'),
+    renderer: 'svg',
+    loop: true,
+    autoplay: true,
+    animationData: JSON.parse(JSON.stringify(data))
+  });
+
+  isPlaying = true;
+  isTrimPreview = false;
+  totalFrames = data.op - data.ip;
+  document.getElementById('playBtn').textContent = '⏸';
+  document.getElementById('progressBar').max = totalFrames;
+
+  // 帧更新回调
+  anim.addEventListener('enterFrame', () => {
+    const f = Math.round(anim.currentFrame);
+    document.getElementById('progressBar').value = f;
+    document.getElementById('frameDisplay').textContent = `${f} / ${totalFrames}`;
+  });
+
+  // 显示信息面板
+  updateInfo(data);
+  document.getElementById('infoPanel').style.display = '';
+  document.getElementById('trimPanel').style.display = '';
+  document.getElementById('exportPanel').style.display = '';
+
+  // 提取并渲染颜色
+  extractAndRenderColors();
+  document.getElementById('colorPanel').style.display = '';
+
+  // 初始化裁剪范围
+  document.getElementById('trimStart').value = data.ip;
+  document.getElementById('trimStart').max = totalFrames;
+  document.getElementById('trimEnd').value = data.op;
+  document.getElementById('trimEnd').max = data.op;
+  updateTrimBar();
+  estimateSize();
+  document.getElementById('exportBtn').disabled = false;
+}
+
+/** 更新文件信息 */
+function updateInfo(data) {
+  document.getElementById('infoSize').textContent = `${data.w} × ${data.h}`;
+  document.getElementById('infoFps').textContent = `${data.fr} fps`;
+  const frames = data.op - data.ip;
+  document.getElementById('infoFrames').textContent = frames;
+  document.getElementById('infoDuration').textContent = `${(frames / data.fr).toFixed(2)}s`;
+  document.getElementById('infoLayers').textContent = data.layers.length;
+  document.getElementById('infoFileSize').textContent = formatBytes(originalSize);
+}
+
+/** 播放/暂停 */
+function togglePlay() {
+  if (!anim) return;
+  if (isPlaying) { anim.pause(); document.getElementById('playBtn').textContent = '▶'; }
+  else { anim.play(); document.getElementById('playBtn').textContent = '⏸'; }
+  isPlaying = !isPlaying;
+}
+
+/** 逐帧 */
+function stepFrame(delta) {
+  if (!anim) return;
+  anim.pause();
+  isPlaying = false;
+  document.getElementById('playBtn').textContent = '▶';
+  const next = Math.min(Math.max(0, Math.round(anim.currentFrame) + delta), totalFrames - 1);
+  anim.goToAndStop(next, true);
+}
+
+/** 跳转帧 */
+function seekFrame(val) {
+  if (!anim) return;
+  anim.goToAndStop(Number(val), true);
+  if (!isPlaying) document.getElementById('frameDisplay').textContent = `${val} / ${totalFrames}`;
+}
+
+/** 设置播放速度 */
+function setSpeed(speed) {
+  if (!anim) return;
+  currentSpeed = speed;
+  anim.setSpeed(speed);
+  document.querySelectorAll('.speed-row button').forEach(btn => {
+    btn.classList.toggle('active', btn.textContent === `${speed}x`);
+  });
+}
+
+/** 更新裁剪预览条 */
+function updateTrimBar() {
+  if (!lottieData) return;
+  const total = lottieData.op - lottieData.ip;
+  const start = Number(document.getElementById('trimStart').value);
+  const end = Number(document.getElementById('trimEnd').value);
+  const bar = document.getElementById('trimRange');
+  bar.style.left = `${(start / total) * 100}%`;
+  bar.style.width = `${((end - start) / total) * 100}%`;
+  estimateSize();
+}
+
+/** 预览裁剪片段 */
+function previewTrim() {
+  if (!anim || !lottieData) return;
+  const start = Number(document.getElementById('trimStart').value);
+  const end = Number(document.getElementById('trimEnd').value);
+  if (start >= end) { alert('起始帧必须小于结束帧'); return; }
+
+  isTrimPreview = true;
+  // 用 playSegments 实现裁剪预览
+  anim.playSegments([start, end], true);
+  isPlaying = true;
+  document.getElementById('playBtn').textContent = '⏸';
+}
+
+/** 重置裁剪 */
+function resetTrim() {
+  if (!lottieData) return;
+  document.getElementById('trimStart').value = lottieData.ip;
+  document.getElementById('trimEnd').value = lottieData.op;
+  updateTrimBar();
+  if (anim) {
+    isTrimPreview = false;
+    anim.resetSegments(true);
+    anim.goToAndPlay(0, true);
+    isPlaying = true;
+    document.getElementById('playBtn').textContent = '⏸';
+  }
+}
+
+/** 估算导出大小 */
+function estimateSize() {
+  if (!lottieData) return;
+  const compress = document.getElementById('compressCheck').checked;
+  // 简单估算：压缩约减少 15-30%
+  const ratio = compress ? 0.75 : 1;
+  const estimated = Math.round(originalSize * ratio);
+  document.getElementById('sizeCompare').innerHTML =
+    `原始: ${formatBytes(originalSize)} → 预估: ${formatBytes(estimated)}`;
+}
+
+/** 导出 */
+async function doExport() {
+  if (!lottieData) return;
+  const startFrame = Number(document.getElementById('trimStart').value);
+  const endFrame = Number(document.getElementById('trimEnd').value);
+  const compress = document.getElementById('compressCheck').checked;
+
+  const res = await fetch('/api/export', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lottieData, startFrame, endFrame, compress })
+  });
+
+  const blob = await res.blob();
+  const actualSize = Number(res.headers.get('X-File-Size')) || blob.size;
+
+  // 更新大小对比
+  document.getElementById('sizeCompare').innerHTML =
+    `原始: ${formatBytes(originalSize)} → 导出: ${formatBytes(actualSize)} (${((1 - actualSize / originalSize) * 100).toFixed(1)}% 减少)`;
+
+  // 下载文件
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'lottie-output.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * 递归提取 lottie 中所有颜色引用
+ * 查找 fill(ty:"fl") 和 stroke(ty:"st") 中的静态颜色(a:0)
+ * 返回 [{color:[r,g,b], ref: 颜色值对象的引用}]
+ */
+function collectColors(obj, results) {
+  if (!obj || typeof obj !== 'object') return;
+  if (Array.isArray(obj)) {
+    obj.forEach(item => collectColors(item, results));
+    return;
+  }
+  // fill 或 stroke 且有颜色属性 c
+  if ((obj.ty === 'fl' || obj.ty === 'st') && obj.c && obj.c.a === 0 && Array.isArray(obj.c.k)) {
+    results.push({ color: obj.c.k.slice(0, 3), ref: obj.c });
+  }
+  // 递归子属性
+  for (const key of Object.keys(obj)) {
+    collectColors(obj[key], results);
+  }
+}
+
+/** lottie 颜色值 [0~1] 转 hex */
+function rgbToHex(r, g, b) {
+  const toHex = v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/** hex 转 lottie 颜色值 [0~1] */
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+}
+
+/** 提取颜色并渲染到面板，用 Map 去重同色值 */
+function extractAndRenderColors() {
+  if (!lottieData) return;
+  const results = [];
+  collectColors(lottieData, results);
+
+  // 按 hex 去重，同色值的 ref 合并
+  const colorMap = new Map();
+  results.forEach(item => {
+    const hex = rgbToHex(...item.color);
+    if (!colorMap.has(hex)) colorMap.set(hex, []);
+    colorMap.get(hex).push(item.ref);
+  });
+
+  // 保存原始颜色快照，撤销时直接恢复
+  originalColors = results.map(item => ({ ref: item.ref, rgb: [item.ref.k[0], item.ref.k[1], item.ref.k[2]] }));
+
+  const container = document.getElementById('colorList');
+  container.innerHTML = '';
+
+  colorMap.forEach((refs, hex) => {
+    const item = document.createElement('div');
+    item.className = 'color-item';
+    // 记录该颜色的原始 hex，用于单项撤销
+    const originHex = hex;
+
+    const swatch = document.createElement('div');
+    swatch.className = 'color-swatch';
+    swatch.style.background = hex;
+
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.value = hex;
+
+    // 单项撤销按钮
+    const undoBtn = document.createElement('button');
+    undoBtn.className = 'color-undo';
+    undoBtn.textContent = '↩';
+    undoBtn.title = '恢复原始颜色';
+
+    picker.addEventListener('input', (e) => {
+      const newHex = e.target.value;
+      const [r, g, b] = hexToRgb(newHex);
+      swatch.style.background = newHex;
+      label.textContent = newHex.toUpperCase();
+      refs.forEach(ref => { ref.k[0] = r; ref.k[1] = g; ref.k[2] = b; });
+      undoBtn.classList.add('active');
+      document.getElementById('colorUndoBtn').disabled = false;
+      refreshPlayer();
+    });
+
+    // 单项撤销：恢复到原始颜色
+    undoBtn.addEventListener('click', () => {
+      const [r, g, b] = hexToRgb(originHex);
+      refs.forEach(ref => { ref.k[0] = r; ref.k[1] = g; ref.k[2] = b; });
+      swatch.style.background = originHex;
+      picker.value = originHex;
+      label.textContent = originHex.toUpperCase();
+      undoBtn.classList.remove('active');
+      refreshPlayer();
+    });
+
+    swatch.appendChild(picker);
+
+    const label = document.createElement('span');
+    label.className = 'color-hex';
+    label.textContent = hex.toUpperCase();
+
+    item.appendChild(swatch);
+    item.appendChild(label);
+    item.appendChild(undoBtn);
+    container.appendChild(item);
+  });
+}
+
+/** 撤销：恢复所有颜色到上传时的原始值，重新渲染 */
+function undoColor() {
+  if (!originalColors.length) return;
+  originalColors.forEach(({ ref, rgb }) => { ref.k[0] = rgb[0]; ref.k[1] = rgb[1]; ref.k[2] = rgb[2]; });
+  extractAndRenderColors();
+  document.getElementById('colorUndoBtn').disabled = true;
+  refreshPlayer();
+}
+
+/** 用当前 lottieData 重新渲染动画，保持播放状态 */
+function refreshPlayer() {
+  if (!anim || !lottieData) return;
+  const currentFrame = anim.currentFrame;
+  const wasPlaying = isPlaying;
+  anim.destroy();
+
+  anim = lottie.loadAnimation({
+    container: document.getElementById('lottie-player'),
+    renderer: 'svg',
+    loop: true,
+    autoplay: false,
+    animationData: JSON.parse(JSON.stringify(lottieData))
+  });
+
+  anim.addEventListener('enterFrame', () => {
+    const f = Math.round(anim.currentFrame);
+    document.getElementById('progressBar').value = f;
+    document.getElementById('frameDisplay').textContent = `${f} / ${totalFrames}`;
+  });
+
+  // 恢复到之前的帧位置和播放状态
+  anim.goToAndStop(currentFrame, true);
+  if (wasPlaying) { anim.play(); }
+  anim.setSpeed(currentSpeed);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+</script>
+</body>
+</html>
